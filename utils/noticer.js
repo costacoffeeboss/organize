@@ -32,7 +32,7 @@ const STOPWORDS = new Set([
 export function getNotices({ habits, todos, journal, today = todayKey() }) {
   const notices = [];
   const add = (priority, kind, subject, text, question) =>
-    notices.push({ priority, kind, id: `${kind}:${subject}:${today}`, text, question });
+    notices.push({ priority, kind, subject, id: `${kind}:${subject}:${today}`, text, question });
 
   const journalDays = Object.keys(journal).sort();
   const daySet = new Set(journalDays);

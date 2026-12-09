@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView, Platform, Alert, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemedStyles, SERIF } from '../theme';
 import { todayKey, niceDate, addDays, currentStreak } from '../utils/dates';
@@ -94,8 +95,13 @@ const ACHIEVED = [
 const hasRecap = (r) =>
   !!r && (r.intention || r.reflection || r.achieved || r.morningDone || r.eveningDone);
 
+// The "3× this week" mood reflection is a special moment — surfacing it
+// every day it's still true wears thin, so each emotion earns it at most
+// once a week. (Mood id → the day it was last offered.)
+const REFLECT_LOG_KEY = '@organize_reflect_log';
+
 export default function JournalScreen({
-  journal, saveEntry, deleteEntry, goals,
+  mode, journal, saveEntry, deleteEntry, goals,
   journalSeed, onSeedConsumed,
   guidedOn, onToggleGuided, guidedSections, onSetGuidedSections,
   rundown, onSaveRecap,
@@ -118,6 +124,25 @@ export default function JournalScreen({
   const [stepText, setStepText] = useState('');
   const [blocks, setBlocks] = useState([]);     // answered {title, text}, in order
   const [pageBaseline, setPageBaseline] = useState('');
+
+  // Per-side record of when each mood last earned its "3× this week"
+  // reflection, so we don't re-offer the same emotion day after day.
+  const reflectLogKey = mode === 'work' ? `${REFLECT_LOG_KEY}_work` : REFLECT_LOG_KEY;
+  const [reflectLog, setReflectLog] = useState({});
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem(reflectLogKey)
+      .then((raw) => { if (alive) setReflectLog(raw ? JSON.parse(raw) : {}); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [reflectLogKey]);
+
+  // A mood is still cooling down if it was offered within the last week
+  // (same-day re-entry is fine, so the flow doesn't flicker).
+  const reflectCooled = (id) => {
+    const last = reflectLog[id];
+    return !!last && last !== today && last >= addDays(today, -6);
+  };
 
   // --- Recaps (morning/evening notes, saved here, editable) ---
   const [recapKey, setRecapKey] = useState(null);
@@ -154,15 +179,24 @@ export default function JournalScreen({
     let newBlocks = blocks;
 
     if (cur.kind === 'moods') {
-      // A mood that's come up 3+ times this week earns its own moment.
+      // A mood that's come up 3+ times this week earns its own moment —
+      // but at most once a week per emotion, so it isn't re-offered the
+      // next day at 4×, 5× while the feeling is still fresh.
       const counts = moodWeekCounts();
-      const reflects = draftMoods
-        .filter((id) => counts[id] >= 3)
-        .slice(0, 2)
+      const reflectIds = draftMoods
+        .filter((id) => counts[id] >= 3 && !reflectCooled(id))
+        .slice(0, 2);
+      const reflects = reflectIds
         .map((id) => ({ kind: 'reflect', mood: moodById(id), count: counts[id] }));
       steps = [...flowSteps];
       steps.splice(stepIdx + 1, 0, ...reflects);
       setFlowSteps(steps);
+      if (reflectIds.length) {
+        const next = { ...reflectLog };
+        reflectIds.forEach((id) => { next[id] = today; });
+        setReflectLog(next);
+        AsyncStorage.setItem(reflectLogKey, JSON.stringify(next)).catch(() => {});
+      }
     } else if (stepText.trim()) {
       const title = cur.kind === 'reflect' ? reflectHeading(cur.mood)
         : cur.kind === 'prompt' ? cur.title

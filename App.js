@@ -886,6 +886,7 @@ export default function App() {
             <Tab.Screen name="Journal">
               {() => (
                 <JournalScreen
+                  mode={mode}
                   journal={journal[mode]}
                   saveEntry={saveEntry}
                   deleteEntry={deleteEntry}
