@@ -119,7 +119,7 @@ export default function HomeScreen({
   function confirmReset() {
     Alert.alert(
       'Reset all data?',
-      'Every to-do, habit, journal entry, goal, event and reminder on this phone — Life and Work — will be erased. This cannot be undone.',
+      'Every to-do, list, habit, journal entry, goal, event and reminder on this phone — Life and Work — will be erased. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

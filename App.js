@@ -71,6 +71,8 @@ const WORK_TODOS_KEY = '@organize_work_todos_v1';
 const WORK_JOURNAL_KEY = '@organize_work_journal_v1';
 const WORK_GOALS_KEY = '@organize_work_goals_v1';
 const WORK_STEPS_KEY = '@organize_work_steps_v1';
+const LISTS_KEY = '@organize_lists_v1'; // custom lists ("Things to Buy")
+const WORK_LISTS_KEY = '@organize_work_lists_v1';
 
 const Tab = createMaterialTopTabNavigator();
 
@@ -157,6 +159,7 @@ export default function App() {
   // Per-side stores: { life, work }.
   const [habits, setHabits] = useState({ life: [], work: [] });
   const [todos, setTodos] = useState({ life: [], work: [] });
+  const [lists, setLists] = useState({ life: [], work: [] }); // [{ id, name, emoji, items }]
   const [journal, setJournal] = useState({ life: {}, work: {} });
   const [goals, setGoals] = useState({ life: [], work: [] });
   const [steps, setSteps] = useState({ life: {}, work: {} });
@@ -200,7 +203,7 @@ export default function App() {
           MODE_KEY, WORK_HABITS_KEY, WORK_TODOS_KEY, WORK_JOURNAL_KEY,
           WORK_GOALS_KEY, WORK_STEPS_KEY, DEVICE_CAL_KEY, NOTIFY_KEY,
           DEVICE_CAL_ALL_KEY, GUIDED_ON_KEY, GUIDED_SECTIONS_KEY,
-          RUNDOWN_KEY, ACTIVITIES_KEY,
+          RUNDOWN_KEY, ACTIVITIES_KEY, LISTS_KEY, WORK_LISTS_KEY,
         ]);
         const val = (i) => (pairs[i][1] ? JSON.parse(pairs[i][1]) : null);
 
@@ -236,6 +239,7 @@ export default function App() {
         }
         setRundowns(val(21) || {});
         setActivityCatalog(val(22) || []);
+        setLists({ life: val(23) || [], work: val(24) || [] });
       } catch (e) {
         console.log('Could not load data:', e);
       } finally {
@@ -255,6 +259,10 @@ export default function App() {
     if (!loaded) return;
     save(TODOS_KEY, todos.life); save(WORK_TODOS_KEY, todos.work);
   }, [todos, loaded]);
+  useEffect(() => {
+    if (!loaded) return;
+    save(LISTS_KEY, lists.life); save(WORK_LISTS_KEY, lists.work);
+  }, [lists, loaded]);
   useEffect(() => {
     if (!loaded) return;
     save(EVENTS_KEY, events);
@@ -522,6 +530,50 @@ export default function App() {
     setTodos((prev) => ({ life: flip(prev.life), work: flip(prev.work) }));
   }
 
+  // ================= Custom list actions =================
+  //  Simple named checklists ("Things to Buy"). Ticked items stay in
+  //  the list until cleared, so a weekly shop can be un-ticked back.
+
+  const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  // Returns the new list's id so the screen can open it straight away.
+  function addList({ name: listName, emoji }) {
+    const id = newId();
+    setLists(onSide((all) => [...all, { id, name: listName, emoji, items: [] }]));
+    return id;
+  }
+
+  function updateList(id, fields) {
+    setLists(onSide((all) => all.map((l) => (l.id === id ? { ...l, ...fields } : l))));
+  }
+
+  function deleteList(id) {
+    setLists(onSide((all) => all.filter((l) => l.id !== id)));
+  }
+
+  // Every item change goes through here: fn takes the old items array
+  // and returns the new one.
+  const changeItems = (listId, fn) =>
+    setLists(onSide((all) => all.map((l) => (
+      l.id === listId ? { ...l, items: fn(l.items) } : l
+    ))));
+
+  const listActions = {
+    addList,
+    updateList,
+    deleteList,
+    addItem: (listId, title) =>
+      changeItems(listId, (items) => [...items, { id: newId(), title, done: false }]),
+    toggleItem: (listId, id) =>
+      changeItems(listId, (items) => items.map((i) => (i.id === id ? { ...i, done: !i.done } : i))),
+    renameItem: (listId, id, title) =>
+      changeItems(listId, (items) => items.map((i) => (i.id === id ? { ...i, title } : i))),
+    deleteItem: (listId, id) =>
+      changeItems(listId, (items) => items.filter((i) => i.id !== id)),
+    clearTicked: (listId) =>
+      changeItems(listId, (items) => items.filter((i) => !i.done)),
+  };
+
   // ================= Event & reminder actions =================
   //  Entries are born on the current side (`owner: mode`). `shared`
   //  (default true) also shows them in the other side's calendar.
@@ -696,6 +748,7 @@ export default function App() {
       );
     } catch (e) {}
     setHabits({ life: [], work: [] }); setTodos({ life: [], work: [] });
+    setLists({ life: [], work: [] });
     setJournal({ life: {}, work: {} }); setGoals({ life: [], work: [] });
     setSteps({ life: {}, work: {} });
     setEvents([]); setReminders([]);
@@ -835,6 +888,8 @@ export default function App() {
                   updateTodo={updateTodo}
                   toggleTodo={toggleTodo}
                   deleteTodo={deleteTodo}
+                  lists={lists[mode]}
+                  listActions={listActions}
                 />
               )}
             </Tab.Screen>

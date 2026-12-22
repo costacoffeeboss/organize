@@ -11,6 +11,9 @@
 //  The floating ＋ opens the add pop-up: title, repeat (daily · weekly
 //  on chosen weekdays · once a week on any day · every 2/4 weeks ·
 //  monthly on a day) or deadline.
+//
+//  The ☰ button slides in the lists menu (ListsDrawer). Picking a list
+//  shows it here in place of the to-dos (ListPage).
 // =====================================================================
 
 import React, { useState } from 'react';
@@ -27,6 +30,8 @@ import TodoRow from '../components/TodoRow';
 import ModalShell from '../components/ModalShell';
 import CalendarPager from '../components/CalendarPager';
 import FAB from '../components/FAB';
+import ListsDrawer from '../components/ListsDrawer';
+import ListPage from '../components/ListPage';
 
 // The repeat "modes" shown as chips in the pop-up.
 const REPEAT_MODES = [
@@ -39,7 +44,46 @@ const REPEAT_MODES = [
   { id: 'monthly', label: 'Monthly' },
 ];
 
-export default function TodosScreen({ todos, addTodo, updateTodo, toggleTodo, deleteTodo }) {
+// Still needs doing now: not ticked, and not waiting in Upcoming.
+function isOpenNow(t, today) {
+  if (t.repeat) return t.completedOn !== today && t.nextDue <= today;
+  return !t.done && (!t.deadline || t.deadline <= today);
+}
+
+export default function TodosScreen({ lists, listActions, ...todoProps }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [listId, setListId] = useState(null); // null = the to-dos themselves
+  const list = lists.find((l) => l.id === listId);
+  const today = todayKey();
+  const openMenu = () => setDrawerOpen(true);
+
+  return (
+    <View style={{ flex: 1 }}>
+      {list ? (
+        <ListPage
+          key={list.id}
+          list={list}
+          actions={listActions}
+          onMenu={openMenu}
+          onDeleted={() => setListId(null)}
+        />
+      ) : (
+        <TodosPage {...todoProps} onMenu={openMenu} />
+      )}
+      <ListsDrawer
+        visible={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        lists={lists}
+        activeId={list ? list.id : null}
+        todoCount={todoProps.todos.filter((t) => isOpenNow(t, today)).length}
+        onSelect={setListId}
+        onCreate={(fields) => setListId(listActions.addList(fields))}
+      />
+    </View>
+  );
+}
+
+function TodosPage({ todos, addTodo, updateTodo, toggleTodo, deleteTodo, onMenu }) {
   const { COLORS, styles } = useThemedStyles(makeStyles);
   const today = todayKey();
 
@@ -234,7 +278,7 @@ export default function TodosScreen({ todos, addTodo, updateTodo, toggleTodo, de
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="To-dos" subtitle={niceDate()} />
+      <ScreenHeader title="To-dos" subtitle={niceDate()} onMenu={onMenu} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
         {empty && (

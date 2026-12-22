@@ -22,7 +22,7 @@ see `theme.js`). Six swipeable bottom tabs (material top tab navigator with
 | Tab | File | What it does |
 |---|---|---|
 | Home | `screens/HomeScreen.js` | Greeting + settings cog (name edit, danger-zone data reset), companion notice card, habit progress ring, "On today" (events/reminders/tickable todos), journal shortcut |
-| To-dos | `screens/TodosScreen.js` | Overdue/Today sections, expandable To-do + Upcoming groups; add popup with repeats (daily / weekly day-chips / every 2wk / every 4wk / monthly day) XOR deadline |
+| To-dos | `screens/TodosScreen.js` | Overdue/Today sections, expandable To-do + Upcoming groups; add popup with repeats (daily / weekly day-chips / every 2wk / every 4wk / monthly day) XOR deadline. ☰ opens `components/ListsDrawer.js` (left-hand menu of custom lists); picking one shows `components/ListPage.js` in place of the to-dos |
 | Calendar | `screens/CalendarScreen.js` | Compact month + day list (Events/Reminders/To-dos); add event (optional time) or reminder (yearly toggle); tap ⤢ month title → full-screen expanded month/week view with event ribbons and vertical swipe between months |
 | Habits | `screens/HabitsScreen.js` | Big progress ring, per-habit weekly target (1–7 days/week), Mon–Sun week strip, streaks (`🔥 3w` for weekly targets), week-complete celebration animation, analytics modal with heatmap |
 | Goals | `screens/GoalsScreen.js` | SMART goals: quick-add or full editor, expandable cards with tickable milestones, "Make it SMART" nudge, inspiration quiz (`components/GoalQuiz.js` — scenario questions → ranked ideas) |
@@ -37,7 +37,8 @@ until `welcomed` is true.
 Storage keys: `@atomic_habits_v1` (habits — legacy name, keep it), `@organize_todos_v2`
 (v1 exists as legacy, migrated on load), `@organize_events_v1`, `@organize_reminders_v1`,
 `@organize_journal_v1`, `@organize_goals_v1`, `@organize_steps_v1`, `@organize_welcomed_v1`,
-`@organize_name`, plus screen-local `@organize_habits_subtab`, `@organize_dismissed_notices`,
+`@organize_name`, `@organize_lists_v1` (custom lists: `{id, name, emoji, items: [{id, title, done}]}`;
+Work side in `@organize_work_lists_v1`), plus screen-local `@organize_habits_subtab`, `@organize_dismissed_notices`,
 `@organize_goals_intro_seen`. `resetAllData()` in App.js wipes everything starting with
 `@organize_` or `@atomic_`.
 
@@ -77,12 +78,14 @@ Other gotchas learned the hard way:
 
 1. You edit code and push to `master`.
 2. `.github/workflows/eas-update.yml` runs automatically and publishes an **EAS Update (OTA)**
-   to channel `production` (~1–2 min). It skips pushes that only touch `landing/`, `**.md`,
+   to channel `preview` (~1–2 min) — the owner's test build only. To ship to everyone, run
+   `eas-promote.yml` (manual) once the owner says so; it publishes master to `production`. It skips pushes that only touch `landing/`, `**.md`,
    or the pages workflow.
 3. The owner force-closes and reopens Organize on their iPhone → the update downloads on
    launch (`checkAutomatically: ON_LOAD`, `fallbackToCacheTimeout: 5000`).
 
-So: **JS-only changes ship OTA on every push. Nothing else needed.**
+So: **JS-only changes reach the preview build on every push; the public App Store app only
+changes when promoted.**
 
 **Native changes** (new native module, permissions, SDK upgrade, anything touching
 `app.json` native config) do NOT ship OTA — they need a new TestFlight build:
