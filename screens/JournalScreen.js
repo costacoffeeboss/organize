@@ -63,8 +63,6 @@ export const PRESET_ACTIVITIES = [
   { label: 'Reading', emoji: '📖' },
   { label: 'Rest', emoji: '🛋️' },
 ];
-const presetEmoji = (label) =>
-  (PRESET_ACTIVITIES.find((a) => a.label.toLowerCase() === label.toLowerCase()) || {}).emoji || '📌';
 
 // A gentle nudge for the blank page (rotates by day of month).
 const PROMPTS = [
@@ -343,7 +341,7 @@ export default function JournalScreen({
     ...PRESET_ACTIVITIES,
     ...(activityCatalog || [])
       .filter((l) => !PRESET_ACTIVITIES.some((p) => p.label.toLowerCase() === l.toLowerCase()))
-      .map((l) => ({ label: l, emoji: '📌' })),
+      .map((l) => ({ label: l })), // no emoji — just the words they typed
   ];
   function toggleActivity(label) {
     setDraftActivities((prev) =>
@@ -634,7 +632,7 @@ export default function JournalScreen({
                           style={[styles.moodChip, draftActivities.includes(a.label) && styles.moodChipOn]}
                           onPress={() => toggleActivity(a.label)}
                         >
-                          <Text style={styles.moodEmoji}>{a.emoji}</Text>
+                          {a.emoji ? <Text style={styles.moodEmoji}>{a.emoji}</Text> : null}
                           <Text style={[styles.moodLabel, draftActivities.includes(a.label) && styles.moodLabelOn]}>
                             {a.label}
                           </Text>
@@ -762,7 +760,7 @@ export default function JournalScreen({
                       style={[styles.moodChip, draftActivities.includes(a.label) && styles.moodChipOn]}
                       onPress={() => toggleActivity(a.label)}
                     >
-                      <Text style={styles.moodEmoji}>{a.emoji}</Text>
+                      {a.emoji ? <Text style={styles.moodEmoji}>{a.emoji}</Text> : null}
                       <Text style={[styles.moodLabel, draftActivities.includes(a.label) && styles.moodLabelOn]}>
                         {a.label}
                       </Text>
@@ -1026,6 +1024,7 @@ const makeStyles = (COLORS) => StyleSheet.create({
     alignItems: 'center', borderWidth: 1, borderColor: COLORS.lineStrong,
     borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10,
     backgroundColor: COLORS.panel, flexDirection: 'row', gap: 5,
+    minHeight: 34, // same height with or without an emoji
   },
   moodChipOn: { backgroundColor: COLORS.espresso, borderColor: COLORS.espresso },
   moodEmoji: { fontSize: 14 },
