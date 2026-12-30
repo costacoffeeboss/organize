@@ -42,6 +42,19 @@ const NOTICE_LOG_KEY = '@organize_notice_log';
 // Notices that, however true, wear thin if repeated daily — surfaced at
 // most once every N days. (Kind → cooldown in days.)
 const WEEKLY_NOTICES = { mood_dip: 7, activity_corr: 7, habit_lapsed: 7 };
+// ✕ on any notice puts it away for this many days, whatever its kind.
+const DISMISS_DAYS = 7;
+
+// Which observation this is, regardless of the day it was made.
+const noticeKey = (n) => `${n.kind}:${n.subject}`;
+
+// Dismissals used to be a list of "kind:subject:day" ids, for that day
+// only. Now they're { "kind:subject": day }.
+function readDismissed(raw) {
+  const saved = raw ? JSON.parse(raw) : {};
+  if (!Array.isArray(saved)) return saved;
+  return Object.fromEntries(saved.map((id) => [id.slice(0, -11), id.slice(-10)]));
+}
 
 const PROMPTS = [
   'What gave you energy today?',
@@ -90,8 +103,8 @@ export default function HomeScreen({
   const { COLORS, styles } = useThemedStyles(makeStyles);
   const navigation = useNavigation();
   const today = todayKey();
-  const [dismissed, setDismissed] = useState([]);
-  const [noticeLog, setNoticeLog] = useState(null); // { kind: lastShownDay }, null until loaded
+  const [dismissed, setDismissed] = useState(null); // { noticeKey: dayDismissed }, null until loaded
+  const [noticeLog, setNoticeLog] = useState(null); // { noticeKey: lastShownDay }, null until loaded
   const [showSettings, setShowSettings] = useState(false);
   const [showSwitch, setShowSwitch] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
@@ -145,8 +158,8 @@ export default function HomeScreen({
   const noticeLogKey = mode === 'work' ? `${NOTICE_LOG_KEY}_work` : NOTICE_LOG_KEY;
   useEffect(() => {
     AsyncStorage.getItem(dismissKey)
-      .then((v) => { setDismissed(v ? JSON.parse(v) : []); })
-      .catch(() => {});
+      .then((v) => { setDismissed(readDismissed(v)); })
+      .catch(() => { setDismissed({}); });
   }, [dismissKey]);
   useEffect(() => {
     AsyncStorage.getItem(noticeLogKey)
@@ -160,35 +173,37 @@ export default function HomeScreen({
   // Keyed per subject, not just per kind, so e.g. a lapsed-habit nudge
   // cools down one habit at a time (and "grateful 3×" doesn't re-fire the
   // next day at 4×) — each habit/emotion gets its own weekly cooldown.
-  const log = noticeLog || {};
-  const logKeyOf = (n) => `${n.kind}:${n.subject}`;
   const cooledOut = (n) => {
     const days = WEEKLY_NOTICES[n.kind];
     if (!days) return false;
-    const last = log[logKeyOf(n)];
+    const last = noticeLog[noticeKey(n)];
     return !!last && last !== today && diffDays(last, today) < days;
   };
-  const notices = getNotices({ habits, todos, journal, today })
-    .filter((n) => !cooledOut(n));
-  const notice = notices.find((n) => !dismissed.includes(n.id));
+  const putAway = (n) => {
+    const day = dismissed[noticeKey(n)];
+    return !!day && diffDays(day, today) < DISMISS_DAYS;
+  };
+  // Nothing shows until both records load, so a dismissed card can't flash up.
+  const noticesReady = noticeLog !== null && dismissed !== null;
+  const notice = noticesReady
+    ? getNotices({ habits, todos, journal, today }).find((n) => !putAway(n) && !cooledOut(n))
+    : undefined;
 
-  // Record a rate-limited notice the moment it's surfaced (top of the
-  // list), so dismissing it doesn't win a fresh showing tomorrow.
-  const surfaced = notices[0];
+  // Record a rate-limited notice the moment it's on screen.
   useEffect(() => {
-    if (noticeLog === null) return; // wait for the log to load
-    if (surfaced && WEEKLY_NOTICES[surfaced.kind]) {
-      const key = `${surfaced.kind}:${surfaced.subject}`;
-      if (noticeLog[key] !== today) {
-        const next = { ...noticeLog, [key]: today };
-        setNoticeLog(next);
-        AsyncStorage.setItem(noticeLogKey, JSON.stringify(next)).catch(() => {});
-      }
-    }
-  }, [surfaced && surfaced.id, noticeLog, noticeLogKey]);
+    if (!notice || !WEEKLY_NOTICES[notice.kind]) return;
+    const key = noticeKey(notice);
+    if (noticeLog[key] === today) return;
+    const next = { ...noticeLog, [key]: today };
+    setNoticeLog(next);
+    AsyncStorage.setItem(noticeLogKey, JSON.stringify(next)).catch(() => {});
+  }, [notice && notice.id, noticeLog, noticeLogKey]);
 
   function dismissNotice(n) {
-    const next = [...dismissed, n.id].filter((id) => id.endsWith(today));
+    // Drop expired dismissals as we go, so the record stays small.
+    const live = Object.entries(dismissed)
+      .filter(([, day]) => diffDays(day, today) < DISMISS_DAYS);
+    const next = { ...Object.fromEntries(live), [noticeKey(n)]: today };
     setDismissed(next);
     AsyncStorage.setItem(dismissKey, JSON.stringify(next)).catch(() => {});
   }

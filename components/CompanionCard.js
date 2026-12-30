@@ -5,7 +5,7 @@
 //  Props:
 //    notice    — { text, question } from utils/noticer
 //    onWrite   — open the journal composer seeded with the question
-//    onDismiss — hide this notice for the rest of the day
+//    onDismiss — put this notice away for a week
 // =====================================================================
 
 import React, { useRef, useEffect } from 'react';
@@ -35,6 +35,7 @@ export default function CompanionCard({ notice, onWrite, onDismiss }) {
           onPress={onDismiss}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={{ marginLeft: 'auto' }}
+          accessibilityLabel="Dismiss for a week"
         >
           <Text style={styles.close}>✕</Text>
         </TouchableOpacity>
